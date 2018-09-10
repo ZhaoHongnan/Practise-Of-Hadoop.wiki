@@ -7,6 +7,22 @@
    * Hbase数据会根据rowkey进行裂表，将一张表数据分裂成多个region。region是部分数据保存开始和结束rowkey等信息，可以确定自己的数据范围。具体参考org.apache.hadoop.hbase.HRegionInfo源代码。涉及到实际工程中的裂表，对于开发着而言最为重要的当属rowkey的涉及问题。rowkey设计好坏影响到表的分裂，是否会产生热点。Hbase分表算法包括IncreasingToUpperBoundRegionSplitPolicy，ConstantSizeRegionSplitPolicy，DelimitedKeyPrefixRegionSplitPolicy，KeyPrefixRegionSplitPolicy等，具体实现这里不多叙述，可以参看官方文档或者源代码。
    * 我们这里讨论如何设计rowkey，官方（https://hbase.apache.org/book.html#rowkey.design）给出三种设计建议分别是Salting、Hashing和Reversing the Key。Salting是在rowkey前加入随机的数据，将数据随机分配到指定的region中；Reversing the Key将rowkey倒置把经常变化的部分放置在最前面，显然它与Salting可以避免热点产生，但是却牺牲了rowkey的字典顺序，相同开头的rowkey不会分配到相同的region上。Hashing是工程中最常用的处理rowkey的方法，通过对rowkey取哈希值，代替Salting中随机数据，保证相同的rowkey总是有相同的前缀字符，然后选择优化分区算法，相同的rowkey总是位于相同的region中。
    * 在实际关于用户信息系统中，我喜欢使用md5计算用户id和其他必要的信息产生rowkey，这样可以根据自己产品需求快速检索到某个用户符合某个属性的批量信息。
-
-
+## 三、Mapreduce
+   * Mapreduce是apache根据Google论文“MapReduce: simplified data processing on large clusters”开源实现。利用集群多节点环境分别实现map过程和reduce过程处理数据。简单说，根据Mapreduce编程结构，继承实现Mapper中的map函数和Reducer中的reduce函数即可。数据来源可以是HDFS上文件，Hbase数据库，Hive等数据仓库。对于大数据处理具有极好的性能。
+   * 在Mapreduce架构中，输入输出是以键值对传递，Mapper的输出作为Reducer的输入。Mapper的输出是根据键key进行划分传递对应的Reducer，默认的情况下key是文件偏移量。一些项目会用到这个特性，如果想让相同的数据到同一个Reducer中处理，可以设置key值实现。倘若不涉及具体业务必须实现的逻辑，建议使用默认的文件便宜量即可，如此可以让产生的中间结果键值对均匀分配到每个Reducer中，不会让Reducer产生热点。
+   * Mapper输出会根据key进行排序这个过程成为shuffle。排序会调用WritableComparable接口具体实现类中的WritableComparator实现的compare函数，具体实现由指定的输出键值对的key确定。如果我们的业务需要根据key的不同规则排序，只需要重写比较器，在job中设置自定义的新比较器即可。例如key是LongWritable类型，默认调用比较器LongWritable.Comparator实现升序排序，我们希望按照降序排序，继承实现LongWritable.Comparator重写compare方法接口，代码如下所示：
+public class MyComparator extends LongWritable.Comparator{
+    @Override
+    public int compare(byte[] b1, int s1, int l1, byte[] b2, int s2, int l2) {
+         return -super.compare(b1, s1, l1, b2, s2, l2);
+    }
+}
+   * Mapper输出分区发给Reducer是根据接口Partitioner具体实现类中的getPartition实现逻辑确定。默认情况下调用HashPartitioner根据key取hash值模Reducer数量，这样解释了上文中默认的文件偏移量作为key具有很好的均匀分配效果。实现Partitioner类改写getPartion函数定义自己的分区实现逻辑。例如按照业务分区，假如有三种业务，每种业务使用一个Reducer处理，那么Mapper输出的value中携带业务类型，getPartion函数代码片段如下所示：
+    @Override
+    public int getPartition(LongWritable key, Text value, int numReduceTasks) {
+        int type = parseType(value.toString.trim());
+        return type % numReduceTasks;
+    }
+    * Mapper的HDFS文件读取
+    
 
