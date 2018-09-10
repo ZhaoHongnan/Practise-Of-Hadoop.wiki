@@ -24,6 +24,6 @@ public class MyComparator extends LongWritable.Comparator{
         return type % numReduceTasks;
     }
    
-    * Mapper的HDFS文件读取
+* Mapper的HDFS文件读取
     
 
