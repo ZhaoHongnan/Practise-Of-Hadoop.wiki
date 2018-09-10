@@ -23,6 +23,7 @@ public class MyComparator extends LongWritable.Comparator{
         int type = parseType(value.toString.trim());
         return type % numReduceTasks;
     }
+   
     * Mapper的HDFS文件读取
     
 
