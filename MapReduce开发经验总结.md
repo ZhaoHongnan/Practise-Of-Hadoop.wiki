@@ -1,6 +1,6 @@
 ## 一、关于Hive的使用：
    * 日常开发中，尤其大数据工程师对于Hive颇多接触，Hive作为数据仓库根据分区（partition）存储数据，HiveQL开发高效简洁，这是Hive产生的主要原因，让不熟悉Java等编程语言的数据分析师可以使用擅长的类SQL语句检索数据信息。HiveQL应用可以参考apache文档（https://cwiki.apache.org/confluence/display/Hive），这里着重介绍一下Java Mapreduce直接访问Hive仓库源数据的情况。
-   * Hive源数据存储于HDFS的Hive仓库（warehouse）路径下，文件是gz的压缩格式。Mapreduce FileInputFormat类读取文件是默认是不会对原始文件进行切分，如此map的数量就会取决于gz文件的个数。一般而言，Hive仓库大多是按照一定的时间级别定时导入的，gz文件个数不会很多，这样map数量也就会相对较少，显然没有充分利用到Hadoop集群高并行的性能优势。
+   * Hive源数据存储于HDFS的Hive仓库（warehouse）路径下，文件是gz的压缩格式。Mapreduce FileInputFormat类读取文件是默认是不会对原始压缩文件进行切分，如此map的数量就会取决于gz文件的个数。一般而言，Hive仓库大多是按照一定的时间级别定时导入的，gz文件个数不会很多，这样map数量也就会相对较少，显然没有充分利用到Hadoop集群高并行的性能优势。
    * 解决方式，gz文件解析产生文本文件，在mapreduce job中设置map分块大小，在集群性能允许条件下更多map同时处理。
 ## 二、关于Hbase的使用：
    * Hbase属于NoSql类型数据库，相较于传统类型的数据库，更适用于行列稀疏的数据存储，并且Hbase做过查询检索的优化，一般可以在秒级别返回数据查询结构。Hbase属于Hadoop生态一部分，Mapreduce可以利用集群性能过滤处理存放于Hbase中的大规模数据，参考文档https://hbase.apache.org/book.html。
@@ -24,6 +24,9 @@ public class MyComparator extends LongWritable.Comparator{
         return type % numReduceTasks;
     }
    
-* Mapper的HDFS文件读取
+* Mapper的HDFS文件读取。Mapper读取文件定义多个实现读取不同的HDFS文件，例如FileInputFormat，SequenceFileInputFormat，TextInputFormat等，顾名思义读取的是文件，二进制序列化文件和文本文件。在文件夹中多个文件同时读取时使用FileInputFormat实现，FileInputFormat默认会对文本文件进行分片，是否对文件分片根据函数isSplitable的返回结果确定，默认返回true，意味着依据map设置的大小可以拆分文件。如果程序中需要使用一个Mapper有序读取一份文件，则继承FileInputFormat类，重写其中的函数isSplitable，重载的函数返回 false即可，不允许对map输入的文件进行拆分。代码函数示例如下：
+@Override
+protected boolean isSplitable(JobContext context, Path filename){return false;}
+* Mapper类和Reducer类功能函数，除了上文所提到的map和reduce函数意外，还具有setup和cleanup两个函数可供开发者重写，setup在调用map和reduce函数前执行，可以初始化上下文信息，cleanup正好相反，在map和reduce函数执行之后调用用于处理一些善后工作。
     
 
